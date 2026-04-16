@@ -126,6 +126,8 @@ uv sync
 uv run evaluate submissions/examples/greedy_row_placer.py -b ibm01
 ```
 
+The `evaluate` command is a small script installed from `scripts/evaluate` so it works with the default **editable** `uv sync` (generated console entrypoints under `.venv/bin` cannot import this package in that mode because virtualenv skips `__editable__*.pth` for scripts in `bin/`). Equivalent: `uv run python -m macro_place.evaluate ...` (same arguments as `evaluate`).
+
 ### Run Your First Example
 
 ```bash

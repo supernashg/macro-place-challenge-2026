@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""
+CLI for the macro placement evaluation harness.
+
+Installed into the environment ``bin/`` via setuptools ``script-files`` so it
+works with editable installs: console entrypoints that import the project fail
+when virtualenv skips ``__editable__*.pth`` for scripts living under
+``.venv/bin``.
+"""
+
+import sys
+from pathlib import Path
+
+
+def _bootstrap_project_root() -> None:
+    try:
+        import macro_place  # noqa: F401
+    except ModuleNotFoundError:
+        pass
+    else:
+        return
+
+    cwd = Path.cwd()
+    for base in (cwd, *cwd.parents):
+        if (base / "macro_place" / "__init__.py").is_file():
+            root = str(base)
+            if root not in sys.path:
+                sys.path.insert(0, root)
+            return
+
+
+def main():
+    _bootstrap_project_root()
+    from macro_place.evaluate import main as real_main  # noqa: E402
+
+    return real_main()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

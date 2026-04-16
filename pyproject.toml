@@ -47,13 +47,13 @@ baselines = [
     "scipy>=1.10.0",
 ]
 
-[project.scripts]
-evaluate = "macro_place.evaluate:main"
-
 [project.urls]
 Homepage = "https://github.com/partcl/partcl-marco-place-challenge"
 Repository = "https://github.com/partcl/partcl-marco-place-challenge"
 Issues = "https://github.com/partcl/partcl-marco-place-challenge/issues"
+
+[tool.setuptools]
+script-files = ["scripts/evaluate"]
 
 [tool.setuptools.packages.find]
 include = ["macro_place*"]
