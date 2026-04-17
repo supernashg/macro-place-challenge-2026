@@ -4,6 +4,8 @@ import torch
 import pytest
 from pathlib import Path
 
+pytest.importorskip("absl")
+
 from macro_place.benchmark import Benchmark
 from macro_place.loader import load_benchmark_from_dir
 from macro_place.objective import compute_proxy_cost

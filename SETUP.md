@@ -20,12 +20,24 @@ uv sync
 ├── macro_place/            # Installable Python package
 │   ├── __init__.py
 │   ├── benchmark.py        # Benchmark dataclass (PyTorch tensors)
+│   ├── graph_features.py   # Graph construction for GNN models
+│   ├── gnn_initializer.py  # Lightweight GNN initializer + checkpoint loading
+│   ├── gpu_search.py       # GPU batched multi-start refinement
+│   ├── legalization.py     # Deterministic hard-macro legalization + local search
 │   ├── loader.py           # Load benchmarks from ICCAD04 format
 │   ├── objective.py        # Proxy cost computation
 │   ├── utils.py            # Validation and visualization
 │   └── def_writer.py       # DEF file export
 ├── submissions/
-│   └── examples/           # Example placers (greedy_row_placer.py, simple_random_placer.py)
+│   └── examples/           # Example placers (random, greedy, GNN+GPU hybrid)
+├── scripts/
+│   ├── run_baseline_benchmarks.py  # Reproducible baseline metrics logger
+│   ├── train_gnn_initializer.py    # Benchmark-wise GNN training/validation split
+│   └── run_hybrid_ablation.py      # Ablation runner + markdown report generator
+├── outputs/
+│   ├── logs/               # Benchmark metrics JSON/CSV
+│   ├── models/             # Trained GNN checkpoints
+│   └── results/            # Ablation/tuning markdown reports
 ├── external/
 │   └── MacroPlacement/     # TILOS evaluator and ICCAD04 testcases
 ├── benchmarks/
@@ -225,6 +237,26 @@ for name in BENCHMARKS:
     costs = compute_proxy_cost(placement, benchmark, plc)
     print(f"{name}: proxy={costs['proxy_cost']:.4f}  overlaps={costs['overlap_count']}")
 ```
+
+## GNN + GPU Hybrid Workflow
+
+```bash
+# 1) Collect deterministic baseline metrics
+uv run python scripts/run_baseline_benchmarks.py
+
+# 2) Train the lightweight GNN initializer (benchmark-wise train/val split)
+uv run python scripts/train_gnn_initializer.py --target-mode greedy
+
+# 3) Evaluate the hybrid submission entrypoint
+uv run evaluate submissions/examples/gnn_gpu_hybrid_placer.py -b ibm01
+
+# 4) Run a small ablation and write markdown report
+uv run python scripts/run_hybrid_ablation.py
+```
+
+The hybrid placer includes an explicit fallback path:
+- primary path: GNN initialization -> GPU multi-start -> deterministic legalization -> legal local search
+- fallback path: search-only initialization -> GPU multi-start -> deterministic legalization -> legal local search
 
 ### NG45 Designs (Tier 2 — OpenROAD Flow)
 

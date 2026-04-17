@@ -156,6 +156,22 @@ Benchmark     Proxy        SA   RePlAce     vs SA  vs RePlAce  Overlaps
 
 The greedy placer achieves zero overlaps but makes no attempt to optimize wirelength or connectivity — your job is to do better! See [`SETUP.md`](SETUP.md) for the full API reference and [`submissions/examples/`](submissions/examples/) for working examples.
 
+### GNN + GPU Hybrid Baseline
+
+```bash
+# (optional) train a lightweight initializer checkpoint
+uv run python scripts/train_gnn_initializer.py --target-mode greedy
+
+# evaluate the hybrid placer (includes search-only fallback path)
+uv run evaluate submissions/examples/gnn_gpu_hybrid_placer.py -b ibm01
+
+# run reproducible baseline logging and ablation reports
+uv run python scripts/run_baseline_benchmarks.py
+uv run python scripts/run_hybrid_ablation.py
+```
+
+Artifacts are written under `outputs/logs/`, `outputs/models/`, and `outputs/results/`.
+
 ## 🎯 IBM Benchmark Suite (ICCAD04)
 
 We evaluate on the complete ICCAD04 IBM benchmark suite:
