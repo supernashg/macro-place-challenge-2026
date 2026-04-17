@@ -76,7 +76,11 @@ class GNNGpuHybridPlacer:
 
     def _run_pipeline(self, init: torch.Tensor, benchmark: Benchmark) -> torch.Tensor:
         refined = self.refiner.refine(init, benchmark)
-        legalized = legalize_hard_macros(refined, benchmark, gap=1e-3)
+        try:
+            legalized = legalize_hard_macros(refined, benchmark, gap=1e-3)
+        except RuntimeError as exc:
+            LOGGER.warning("Legalization failed (%s); pipeline will fall back to greedy.", exc)
+            return refined
         # Keep runtime predictable on largest designs.
         if benchmark.num_hard_macros <= 320:
             return self.local_improver.improve(legalized, benchmark)

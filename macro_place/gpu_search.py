@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
 import torch
 
@@ -14,6 +14,62 @@ from macro_place.benchmark import Benchmark
 
 
 LOGGER = logging.getLogger(__name__)
+
+# Module-level cache: benchmark id → (flat_macro_idx, net_ids, num_nets) on CPU.
+_NET_TENSOR_CACHE: dict = {}
+
+
+def _get_net_tensors(benchmark: Benchmark) -> Tuple[torch.Tensor, torch.Tensor, int]:
+    """Precompute flat macro-index and net-id tensors for vectorised HPWL, cached per benchmark."""
+    key = id(benchmark)
+    if key not in _NET_TENSOR_CACHE:
+        num_macros = benchmark.num_macros
+        flat_idx_parts = []
+        net_id_parts = []
+        net_counter = 0
+        for net in benchmark.net_nodes:
+            macro_nodes = net[net < num_macros]
+            if macro_nodes.numel() <= 1:
+                continue
+            flat_idx_parts.append(macro_nodes)
+            net_id_parts.append(torch.full((macro_nodes.numel(),), net_counter, dtype=torch.long))
+            net_counter += 1
+        if flat_idx_parts:
+            flat_idx = torch.cat(flat_idx_parts)
+            net_ids = torch.cat(net_id_parts)
+        else:
+            flat_idx = torch.zeros(0, dtype=torch.long)
+            net_ids = torch.zeros(0, dtype=torch.long)
+        _NET_TENSOR_CACHE[key] = (flat_idx, net_ids, net_counter)
+    return _NET_TENSOR_CACHE[key]
+
+
+def _batch_hpwl(candidates: torch.Tensor, benchmark: Benchmark) -> torch.Tensor:
+    """Vectorised HPWL over all multi-macro nets; no Python loop over nets."""
+    flat_idx, net_ids, num_nets = _get_net_tensors(benchmark)
+    if num_nets == 0:
+        return torch.zeros(candidates.size(0), device=candidates.device)
+
+    device = candidates.device
+    flat_idx = flat_idx.to(device)
+    net_ids = net_ids.to(device)
+
+    B = candidates.size(0)
+    pos = candidates[:, flat_idx, :]                     # [B, total_nodes, 2]
+    net_ids_exp = net_ids.unsqueeze(0).expand(B, -1)     # [B, total_nodes]
+
+    INF = torch.finfo(pos.dtype).max
+    x_min = torch.full((B, num_nets), INF, device=device)
+    x_max = torch.full((B, num_nets), -INF, device=device)
+    y_min = torch.full((B, num_nets), INF, device=device)
+    y_max = torch.full((B, num_nets), -INF, device=device)
+
+    x_min.scatter_reduce_(1, net_ids_exp, pos[:, :, 0], reduce="amin", include_self=True)
+    x_max.scatter_reduce_(1, net_ids_exp, pos[:, :, 0], reduce="amax", include_self=True)
+    y_min.scatter_reduce_(1, net_ids_exp, pos[:, :, 1], reduce="amin", include_self=True)
+    y_max.scatter_reduce_(1, net_ids_exp, pos[:, :, 1], reduce="amax", include_self=True)
+
+    return ((x_max - x_min) + (y_max - y_min)).sum(dim=1)
 
 
 def _clamp_candidates(candidates: torch.Tensor, benchmark: Benchmark) -> torch.Tensor:
@@ -89,19 +145,8 @@ def surrogate_proxy_cost_batch(
       - boundary overflow penalty.
     """
     device = candidates.device
-    batch_size = candidates.size(0)
 
-    hpwl = torch.zeros(batch_size, device=device)
-    for net in benchmark.net_nodes:
-        macro_nodes = net[net < benchmark.num_macros]
-        if macro_nodes.numel() <= 1:
-            continue
-        idx = macro_nodes.to(device)
-        xs = candidates[:, idx, 0]
-        ys = candidates[:, idx, 1]
-        hpwl = hpwl + (xs.max(dim=1).values - xs.min(dim=1).values)
-        hpwl = hpwl + (ys.max(dim=1).values - ys.min(dim=1).values)
-
+    hpwl = _batch_hpwl(candidates, benchmark)
     overlap = _pairwise_overlap_area_hard(candidates, benchmark)
 
     widths = benchmark.macro_sizes[:, 0].to(device)
