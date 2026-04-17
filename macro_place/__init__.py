@@ -17,15 +17,23 @@ from macro_place.gpu_search import GPUMultiStartConfig, GPUMultiStartRefiner
 from macro_place.graph_features import GraphTensors, build_graph_tensors, split_benchmarks_by_name
 from macro_place.legalization import LegalLocalSearchImprover, LocalImproveConfig, legalize_hard_macros
 
+def _unavailable(name: str):
+    def _stub(*_args, **_kwargs):
+        raise ImportError(
+            f"macro_place.{name} requires evaluator dependencies. Run: uv sync --all-extras"
+        )
+    _stub.__name__ = name
+    return _stub
+
+
 try:
     from macro_place.loader import load_benchmark, load_benchmark_from_dir
     from macro_place.objective import compute_proxy_cost, compute_overlap_metrics
 except ModuleNotFoundError:
-    # Keep light-weight imports usable even when evaluator dependencies are unavailable.
-    load_benchmark = None
-    load_benchmark_from_dir = None
-    compute_proxy_cost = None
-    compute_overlap_metrics = None
+    load_benchmark = _unavailable("load_benchmark")
+    load_benchmark_from_dir = _unavailable("load_benchmark_from_dir")
+    compute_proxy_cost = _unavailable("compute_proxy_cost")
+    compute_overlap_metrics = _unavailable("compute_overlap_metrics")
 
 from macro_place.utils import validate_placement, visualize_placement
 

@@ -297,7 +297,6 @@ class LegalLocalSearchImprover:
                     (step, -step),
                     (-step, step),
                     (-step, -step),
-                    (0.0, 0.0),
                 ]
             )
         return offsets

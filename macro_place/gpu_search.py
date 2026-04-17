@@ -196,23 +196,25 @@ class GPUMultiStartRefiner:
         movable_idx: torch.Tensor,
         generator: torch.Generator,
     ) -> torch.Tensor:
-        batch_size = proposal.size(0)
-        swaps_per_candidate = max(1, int(self.config.swap_fraction * movable_idx.numel()))
+        B = proposal.size(0)
+        n = movable_idx.numel()
+        swaps = max(1, int(self.config.swap_fraction * n))
+        device = proposal.device
+        batch_range = torch.arange(B, device=device)
 
-        for b in range(batch_size):
-            for _ in range(swaps_per_candidate):
-                pair = torch.randint(
-                    low=0,
-                    high=movable_idx.numel(),
-                    size=(2,),
-                    generator=generator,
-                    device=proposal.device,
-                )
-                i = movable_idx[pair[0]]
-                j = movable_idx[pair[1]]
-                if i == j:
-                    continue
-                tmp = proposal[b, i].clone()
-                proposal[b, i] = proposal[b, j]
-                proposal[b, j] = tmp
+        # Generate all swap pairs at once: [swaps, B, 2] indices into movable_idx.
+        pairs = torch.randint(0, n, (swaps, B, 2), generator=generator, device=device)
+
+        for s in range(swaps):
+            local_a = pairs[s, :, 0]  # [B]
+            local_b = pairs[s, :, 1]  # [B]
+            glob_a = movable_idx[local_a]  # [B]
+            glob_b = movable_idx[local_b]  # [B]
+            same = (glob_a == glob_b).unsqueeze(1)  # [B, 1]
+
+            pos_a = proposal[batch_range, glob_a]  # [B, 2]
+            pos_b = proposal[batch_range, glob_b]  # [B, 2]
+            proposal[batch_range, glob_a] = torch.where(same, pos_a, pos_b)
+            proposal[batch_range, glob_b] = torch.where(same, pos_b, pos_a)
+
         return proposal
